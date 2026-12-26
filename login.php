@@ -24,16 +24,21 @@ if (isset($_POST['login'])) {
     $username = trim((string)($_POST['username'] ?? ''));
     $password_input = (string)($_POST['password'] ?? '');
     $school_code = strtoupper(trim((string)($_POST['school_code'] ?? '')));
-    $selected_portal = (string)($_POST['portal_type'] ?? 'school');
-    if (!in_array($selected_portal, array('admin', 'student', 'teacher', 'school'), true)) {
-        $selected_portal = 'school';
-    }
+    $selected_role = (string)($_POST['role'] ?? '');
     $login_conn = $master_conn;
-    $school_valid = true;
+    $school_valid = in_array($selected_role, array('admin', 'teacher', 'student', 'parent', 'super_admin'), true);
     $user = null;
     $is_super_admin = $school_registry_available && $school_code === ERP_SUPER_ADMIN_CODE;
+    if (!$school_valid) {
+        $message = 'Select your role to continue.';
+    } elseif (($selected_role === 'super_admin') !== $is_super_admin && $school_registry_available) {
+        $school_valid = false;
+        $message = $selected_role === 'super_admin'
+            ? 'Select the Super Admin Portal.'
+            : 'Select your school, not the Super Admin Portal.';
+    }
 
-    if ($is_super_admin) {
+    if ($school_valid && $is_super_admin) {
         $stmt = $master_conn->prepare('SELECT id,full_name,username,password_hash,status FROM super_admin_accounts WHERE username=? AND status=1 LIMIT 1');
         if (!$stmt) {
             $school_valid = false;
@@ -70,7 +75,7 @@ if (isset($_POST['login'])) {
             }
             $stmt->close();
         }
-    } elseif ($school_registry_available) {
+    } elseif ($school_valid && $school_registry_available) {
         $school_stmt = $master_conn->prepare("SELECT database_name FROM school_portal_schools WHERE school_code=? AND status='Active' LIMIT 1");
         if (!$school_stmt) {
             $school_valid = false;
@@ -160,12 +165,16 @@ if (isset($_POST['login'])) {
         } elseif ($account_type === '') {
             $account_type = 'Admin';
         }
-        $expected_portal_role = array('admin' => 'Admin', 'student' => 'Student', 'teacher' => 'Teacher');
-        if (isset($expected_portal_role[$selected_portal])
-            && $account_type !== $expected_portal_role[$selected_portal]
-            && !($selected_portal === 'admin' && $account_type === 'Super Admin')) {
+        $expected_login_role = array(
+            'admin' => 'Admin',
+            'teacher' => 'Teacher',
+            'student' => 'Student',
+            'parent' => 'Parent',
+            'super_admin' => 'Super Admin'
+        );
+        if (!isset($expected_login_role[$selected_role]) || $account_type !== $expected_login_role[$selected_role]) {
             $user = null;
-            $message = 'These login details do not belong to the selected portal. Choose the correct login type and try again.';
+            $message = 'These login details do not match the selected role and school. Check your selections and try again.';
         }
     }
 
@@ -200,7 +209,7 @@ if (isset($_POST['login'])) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<title><?= school_e(school_setting('app_name', APP_NAME)); ?> - Login</title>
+<title><?= school_e(school_setting('app_name', APP_NAME)); ?> - Smart School Management System</title>
 
 <link rel="stylesheet" href="assets/css/app.css">
 
@@ -215,29 +224,60 @@ body{margin:0;min-height:100vh;color:#18243b;font-family:Inter,"Segoe UI",Arial,
 .nav-links a{color:#475569;text-decoration:none;font-size:14px;font-weight:600}
 .nav-links a:hover{color:#4f46e5}
 .nav-links .get-started{padding:12px 19px;border:0;border-radius:10px;background:#5b4be8;color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
-.home-screen{min-height:calc(100vh - 78px)}
-.page{display:none;max-width:1200px;margin:0 auto;padding:62px 24px 72px}
+.home-screen{min-height:calc(100vh - 78px);background:linear-gradient(180deg,rgba(247,250,255,.98),rgba(241,247,253,.94))}
+.home-screen.is-hidden{display:none}
+.home-content{max-width:1200px;margin:0 auto;padding:38px 24px 60px}
+.home-hero{min-height:460px;display:grid;grid-template-columns:1.02fr .98fr;overflow:hidden;border:1px solid rgba(224,232,244,.9);border-radius:26px;background:rgba(255,255,255,.93);box-shadow:0 20px 60px rgba(27,49,85,.12)}
+.hero-copy{align-self:center;padding:48px 42px 48px 52px;background:rgba(255,255,255,.97)}
+.hero-kicker{display:inline-flex;align-items:center;gap:8px;margin-bottom:18px;padding:8px 13px;border:1px solid #dbe8fb;border-radius:99px;background:#f0f6ff;color:#1d5c9e;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.hero-kicker::before{width:8px;height:8px;border-radius:50%;background:#27a66d;content:""}
+.hero-copy h1{margin:0;color:#173b69;font-size:clamp(34px,4.2vw,53px);line-height:1.08;letter-spacing:-.045em}
+.hero-copy h1 span{color:#21824f}
+.hero-tagline{margin:19px 0 13px;color:#23466f;font-size:18px;font-weight:750;line-height:1.5}
+.hero-copy>p{margin:0;color:#596b82;font-size:15px;line-height:1.75}
+.hero-highlight{margin-top:18px;padding:14px 16px;border-left:4px solid #2b9b62;border-radius:0 12px 12px 0;background:#eef8f1;color:#24533a;font-size:14px;font-weight:700;line-height:1.55}
+.hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:24px}
+.hero-cta{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border:0;border-radius:11px;background:#2367bd;color:#fff;text-decoration:none;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 8px 18px rgba(35,103,189,.22)}
+.hero-cta:hover{background:#194f96;color:#fff}
+.hero-note{color:#65758b;font-size:12px}
+.hero-image{min-height:460px;background:#eaf4fb url("<?= school_e(BASE_URL . '/uploads/branding/' . rawurlencode(basename(school_setting('login_background', 'educare-erp-login-background.png')))); ?>") center right / cover no-repeat}
+.home-section{padding:62px 6px 0;scroll-margin-top:24px}
+.section-heading{max-width:760px;margin:0 auto 28px;text-align:center}
+.section-heading h2{margin:0 0 10px;color:#173b69;font-size:clamp(26px,3vw,36px);letter-spacing:-.03em}
+.section-heading p{margin:0;color:#65758b;font-size:15px;line-height:1.7}
+.feature-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.feature-card{min-height:174px;padding:22px;border:1px solid #e2e9f2;border-radius:17px;background:rgba(255,255,255,.94);box-shadow:0 8px 24px rgba(32,52,82,.06)}
+.feature-icon{width:42px;height:42px;display:grid;place-items:center;margin-bottom:14px;border-radius:13px;background:#e9f3ff;color:#2367bd;font-size:20px;font-weight:800}
+.feature-card:nth-child(2) .feature-icon{background:#e6f7ef;color:#228555}
+.feature-card:nth-child(3) .feature-icon{background:#fff3db;color:#bb7a0b}
+.feature-card:nth-child(4) .feature-icon{background:#f1ecff;color:#674dc7}
+.feature-card h3{margin:0 0 8px;color:#203b5a;font-size:16px}
+.feature-card p{margin:0;color:#68788e;font-size:13px;line-height:1.6}
+.home-about{margin-top:28px;padding:27px 30px;border:1px solid #dce9f7;border-radius:18px;background:rgba(245,250,255,.94);color:#526780;font-size:14px;line-height:1.8}
+.home-about strong{color:#1d4779}
+.about-title{text-align:center;margin-bottom:12px;color:#173b69;font-size:clamp(25px,3vw,34px);letter-spacing:-.025em}
+.about-lead{max-width:900px;margin:0 auto 28px;text-align:center;font-size:15px;line-height:1.85}
+.about-subheading{margin:26px 0 14px;color:#173b69;font-size:21px}
+.about-experience-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.experience-card{padding:19px;border:1px solid #e0e9f4;border-radius:14px;background:rgba(255,255,255,.95)}
+.experience-card h4{margin:0 0 9px;color:#234c78;font-size:15px;line-height:1.5}
+.experience-card p{margin:0;color:#596b82;font-size:13px;line-height:1.7}
+.vision-card{margin-top:22px;padding:22px;border-radius:14px;background:linear-gradient(120deg,#173b69,#2464a0);color:#fff}
+.vision-card h3{margin:0 0 8px;font-size:18px}
+.vision-card blockquote{margin:0 0 8px;font-size:21px;font-weight:800}
+.vision-card p{margin:0;color:#e1edf9;font-size:13px;line-height:1.7}
+.home-contact{margin-top:28px;padding:30px;border-radius:18px;background:#173b69;color:#fff;text-align:center;scroll-margin-top:24px}
+.home-contact h2{margin:0 0 8px;font-size:24px}
+.home-contact p{margin:0 auto 18px;color:#dce9f8;font-size:14px}
+.home-contact .hero-cta{background:#fff;color:#1d5b9e;box-shadow:none}
+.home-screen.is-hidden{display:none}
+.page{display:none;max-width:680px;margin:0 auto;padding:62px 24px 72px}
 .page.is-active{display:block}
-.intro{text-align:center;margin:0 auto 38px}
+.intro{text-align:center;margin:0 auto 24px}
 .eyebrow{display:inline-flex;padding:8px 14px;border-radius:99px;background:#eeecff;color:#5344d7;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
 .intro h1{margin:17px 0 10px;font-size:clamp(30px,4vw,46px);letter-spacing:-.04em}
 .intro p{margin:0;color:#65728b;font-size:16px}
-.portal-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
-.portal-card{--accent:#5145cd;--soft:#efedff;position:relative;width:100%;min-height:312px;padding:23px 18px 21px;border:1px solid #e5e9f3;border-radius:20px;background:#fff;color:inherit;text-align:center;cursor:pointer;box-shadow:0 9px 26px rgba(34,48,82,.055);transition:transform .18s,border-color .18s,box-shadow .18s}
-.portal-card:hover{transform:translateY(-4px);box-shadow:0 17px 34px rgba(34,48,82,.11)}
-.portal-card[aria-pressed="true"]{border:2px solid var(--accent);padding:22px 17px 20px;box-shadow:0 12px 30px color-mix(in srgb,var(--accent) 17%,transparent)}
-.portal-card[data-portal="student"]{--accent:#e9a524;--soft:#fff5dc}
-.portal-card[data-portal="teacher"]{--accent:#17a578;--soft:#e2f8ef}
-.portal-card[data-portal="school"]{--accent:#2582d9;--soft:#e7f3ff}
-.portal-art{width:104px;height:104px;margin:12px auto 19px;display:grid;place-items:center;border-radius:24px;background:var(--soft)}
-.portal-art img{display:block;width:92px;height:92px;object-fit:contain}
-.portal-label{display:inline-block;padding:7px 12px;border-radius:99px;background:var(--soft);color:var(--accent);font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
-.portal-card h2{margin:13px 0 7px;font-size:20px}
-.portal-card p{min-height:36px;margin:0;color:#758198;font-size:13px;line-height:1.45}
-.card-action{display:inline-block;margin-top:15px;padding:10px 17px;border-radius:10px;background:var(--accent);color:#fff;font-size:12px;font-weight:800;letter-spacing:.03em}
-.login-panel{display:none;max-width:570px;margin:30px auto 0;padding:28px 32px;border:1px solid #e8ebf4;border-radius:18px;background:#fff;box-shadow:0 15px 40px rgba(34,48,82,.08)}
-.login-panel.is-active{display:block}
-.portal-grid.is-hidden,.intro.is-hidden{display:none}
+.login-panel{max-width:570px;margin:0 auto;padding:28px 32px;border:1px solid #e8ebf4;border-radius:18px;background:#fff;box-shadow:0 15px 40px rgba(34,48,82,.08)}
 .login-panel h2{margin:0 0 6px;font-size:23px;text-align:center}
 .panel-hint{margin:0 0 19px;color:#758198;text-align:center;font-size:14px}
 .field-label{display:block;margin:14px 0 7px;color:#344158;font-size:13px;font-weight:700}
@@ -252,9 +292,12 @@ body{margin:0;min-height:100vh;color:#18243b;font-family:Inter,"Segoe UI",Arial,
 .site-footer p{margin:0 0 8px}
 .back-to-portals{display:block;margin:16px auto 0;padding:8px 12px;border:0;background:transparent;color:#5145cd;font-weight:700;cursor:pointer}
 .mobile-login-link{display:none}
-@media(max-width:900px){.portal-grid{grid-template-columns:repeat(2,minmax(0,1fr));max-width:700px;margin:0 auto}.page{padding-top:44px}}
-@media(max-width:600px){.site-nav{height:auto;min-height:70px;padding:10px 16px;flex-wrap:wrap}.nav-links{width:100%;gap:20px;overflow-x:auto;padding:9px 0 3px;justify-content:flex-start}.nav-links a:not(.get-started){display:block;white-space:nowrap}.nav-links .get-started{order:-1;padding:9px 12px;white-space:nowrap}.brand{font-size:16px}.brand img{width:36px;height:36px}.page{padding:36px 16px 48px}.portal-grid{gap:12px}.portal-card{min-height:266px;padding:16px 11px}.portal-card[aria-pressed="true"]{padding:15px 10px}.portal-art{width:88px;height:88px;margin:10px auto 13px;border-radius:20px}.portal-art img{width:78px;height:78px}.portal-card h2{font-size:17px}.portal-card p{font-size:12px}.card-action{padding:9px 12px;font-size:11px}.login-panel{padding:23px 19px}}
-@media(max-width:380px){.portal-grid{grid-template-columns:1fr;max-width:360px}.portal-card{min-height:0}.portal-card p{min-height:0}.site-nav{padding-right:12px;padding-left:12px}.brand{gap:7px;font-size:14px}.brand img{width:32px;height:32px}.nav-links{gap:16px}.nav-links .get-started{padding:8px 10px;font-size:12px}}
+@media(max-width:900px){.page{padding-top:44px}}
+@media(max-width:900px){.home-content{padding:28px 20px 46px}.home-hero{grid-template-columns:1fr .8fr;min-height:420px}.hero-copy{padding:36px 26px}.hero-image{min-height:420px}.feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.about-experience-grid{grid-template-columns:1fr}}
+@media(max-width:600px){.site-nav{height:auto;min-height:70px;padding:10px 16px;flex-wrap:wrap}.nav-links{width:100%;gap:20px;overflow-x:auto;padding:9px 0 3px;justify-content:flex-start}.nav-links a:not(.get-started){display:block;white-space:nowrap}.nav-links .get-started{order:-1;padding:9px 12px;white-space:nowrap}.brand{font-size:16px}.brand img{width:36px;height:36px}.page{padding:36px 16px 48px}.login-panel{padding:23px 19px}}
+@media(max-width:600px){.home-content{padding:18px 14px 38px}.home-hero{grid-template-columns:1fr;min-height:0}.hero-copy{padding:30px 23px}.hero-copy h1{font-size:37px}.hero-tagline{font-size:16px}.hero-copy>p{font-size:14px}.hero-image{min-height:230px;background-position:right center}.home-section{padding-top:42px}.feature-grid{grid-template-columns:1fr 1fr;gap:10px}.feature-card{min-height:0;padding:16px}.feature-card p{font-size:12px}.home-about{padding:20px;margin-top:18px;font-size:13px}.home-contact{padding:25px 18px;margin-top:20px}}
+@media(max-width:380px){.site-nav{padding-right:12px;padding-left:12px}.brand{gap:7px;font-size:14px}.brand img{width:32px;height:32px}.nav-links{min-width:0;max-width:100%;gap:16px}.nav-links .get-started{padding:8px 10px;font-size:12px}.home-content{padding:12px 10px 30px}.hero-copy{padding:26px 18px}.hero-copy h1{font-size:clamp(25px,9vw,34px);overflow-wrap:anywhere}.hero-tagline{font-size:15px}.hero-image{min-height:190px}.feature-grid{grid-template-columns:1fr}.feature-card{padding:13px}.feature-card h3{font-size:14px}}
 </style>
 
 </head>
@@ -273,57 +316,95 @@ body{margin:0;min-height:100vh;color:#18243b;font-family:Inter,"Segoe UI",Arial,
         <button class="get-started" id="show-logins" type="button">Get Started</button>
     </nav>
 </header>
-<main class="home-screen" id="home-screen" aria-label="Home"></main>
-<main class="page" id="portal-screen">
-    <section class="intro" id="about">
-        <h1>Welcome to your school portal</h1>
-        <p>Select how you want to sign in, then enter the login details provided by your school.</p>
+<main class="home-screen<?= isset($_POST['login']) ? ' is-hidden' : ''; ?>" id="home-screen" aria-label="Home">
+    <div class="home-content">
+        <section class="home-hero">
+            <div class="hero-copy">
+                <span class="hero-kicker">The smart school management system</span>
+                <h1>Transform your institution with <span><?= school_e(school_setting('app_name', APP_NAME)); ?></span></h1>
+                <p class="hero-tagline">Your complete smart school management system—analyze overall student performance in just one click.</p>
+                <p>Say goodbye to endless paperwork and scattered spreadsheets. Bring your campus together in one intuitive platform for exam management, attendance and fee tracking, and real-time parent updates.</p>
+                <div class="hero-highlight">Help teachers and principals make faster, data-informed decisions with a clear view of each learner's academic and co-curricular performance.</div>
+                <div class="hero-actions">
+                    <button class="hero-cta" id="hero-get-started" type="button">Get Started</button>
+                    <span class="hero-note">One platform for your school community</span>
+                </div>
+            </div>
+            <div class="hero-image" role="img" aria-label="EduCare ERP school management background"></div>
+        </section>
+        <section class="home-section" id="features">
+            <div class="section-heading">
+                <h2>Everything your school needs, connected</h2>
+                <p>Bring everyday school operations into one streamlined system and give staff and families a clearer picture of student progress.</p>
+            </div>
+            <div class="feature-grid">
+                <article class="feature-card"><div class="feature-icon" aria-hidden="true">✓</div><h3>Smarter attendance</h3><p>Record attendance and make class participation easier to follow.</p></article>
+                <article class="feature-card"><div class="feature-icon" aria-hidden="true">▤</div><h3>Smooth exam management</h3><p>Organize exams, marks and results in one connected workflow.</p></article>
+                <article class="feature-card"><div class="feature-icon" aria-hidden="true">₹</div><h3>Fee tracking</h3><p>Keep fee records organized alongside other school information.</p></article>
+                <article class="feature-card"><div class="feature-icon" aria-hidden="true">↗</div><h3>Student insights</h3><p>Review academic and co-curricular performance together to support each learner.</p></article>
+            </div>
+            <section class="home-about" id="about">
+                <h2 class="about-title">Built by an Educator, Engineered by a Technologist</h2>
+                <p class="about-lead"><strong>EDUCARE School Management App</strong> is a smart school management system designed and developed by <strong>Mohammad Imran (Master in Computer Applications — MCA)</strong>, bringing together deep technical expertise and <strong>over 16 years of real-world school experience</strong>.<br>Unlike generic software built by outside IT teams, EDUCARE ERP is shaped from the inside out—born from daily experience in classrooms, staff rooms, and administrative offices.</p>
+
+                <h3 class="about-subheading">Why EDUCARE ERP Understands Schools Better</h3>
+                <p>With <strong>5 years in Academics</strong> and <strong>11 years in School Administration</strong> across diverse educational institutions, Mohammad Imran has experienced firsthand the exact challenges principals, teachers, administrators, and parents face every single day.</p>
+                <div class="about-experience-grid">
+                    <article class="experience-card">
+                        <h4>From the Academic Desk <span>(5 Years)</span></h4>
+                        <p>A deep understanding of lesson planning, examination pressure, result compilation, and the need to evaluate each student's true potential—not just raw marks.</p>
+                    </article>
+                    <article class="experience-card">
+                        <h4>From the Administrative Office <span>(11 Years)</span></h4>
+                        <p>Complete mastery over admissions, fee management, staff coordination, parent communication, compliance records, and smooth daily campus operations.</p>
+                    </article>
+                    <article class="experience-card">
+                        <h4>Backed by Technical Excellence <span>(MCA)</span></h4>
+                        <p>Combining strong software engineering with practical institutional insight to create a fast, reliable, and user-friendly ERP that requires minimal training.</p>
+                    </article>
+                </div>
+                <div class="vision-card">
+                    <h3>Our Core Vision</h3>
+                    <blockquote>“To put the entire school at your fingertips.”</blockquote>
+                    <p>Every module in EDUCARE ERP—from conducting smooth online exams and managing parent communication to analyzing a student's overall performance in just one click—has been crafted with one goal: solving real school problems without unnecessary complexity.</p>
+                </div>
+            </section>
+        </section>
+        <section class="home-contact" id="contact">
+            <h2>Ready to explore EduCare ERP?</h2>
+            <p>Select your role and school, then sign in through one secure EduCare ERP portal.</p>
+            <button class="hero-cta" id="home-contact-get-started" type="button">Sign In</button>
+        </section>
+    </div>
+</main>
+<main class="page<?= isset($_POST['login']) ? ' is-active' : ''; ?>" id="portal-screen">
+    <section class="intro">
+        <h1>Sign in to EduCare ERP</h1>
+        <p>Select your role and school, then enter your login details.</p>
     </section>
-    <section class="portal-grid" id="features" aria-label="Choose a login portal">
-        <button class="portal-card" type="button" data-portal="admin" aria-pressed="false">
-            <span class="portal-art"><img src="<?= school_e(BASE_URL); ?>/assets/images/portal-admin.svg" alt=""></span>
-            <span class="portal-label">For administrators</span>
-            <h2>Admin Login</h2>
-            <p>Manage your school's ERP and settings.</p>
-            <span class="card-action">ADMIN LOGIN</span>
-        </button>
-        <button class="portal-card" type="button" data-portal="student" aria-pressed="false">
-            <span class="portal-art"><img src="<?= school_e(BASE_URL); ?>/assets/images/portal-student.svg" alt=""></span>
-            <span class="portal-label">For learners</span>
-            <h2>Student Login</h2>
-            <p>View attendance, lessons, results and updates.</p>
-            <span class="card-action">STUDENT LOGIN</span>
-        </button>
-        <button class="portal-card" type="button" data-portal="teacher" aria-pressed="false">
-            <span class="portal-art"><img src="<?= school_e(BASE_URL); ?>/assets/images/portal-teacher.svg" alt=""></span>
-            <span class="portal-label">For educators</span>
-            <h2>Teacher Login</h2>
-            <p>Manage classes, attendance and student learning.</p>
-            <span class="card-action">TEACHER LOGIN</span>
-        </button>
-        <button class="portal-card" type="button" data-portal="school" aria-pressed="false">
-            <span class="portal-art"><img src="<?= school_e(BASE_URL); ?>/assets/images/portal-school.svg" alt=""></span>
-            <span class="portal-label">Choose your school</span>
-            <h2>School Login</h2>
-            <p>Open your school's sign-in portal.</p>
-            <span class="card-action">SCHOOL LOGIN</span>
-        </button>
-    </section>
-    <button class="back-to-portals" id="back-to-home" type="button">Back to Home</button>
-    <section id="login" class="login-panel<?= isset($_POST['login']) ? ' is-active' : ''; ?>" aria-live="polite">
-        <h2 id="login-title">Sign in to your school</h2>
-        <p class="panel-hint" id="login-hint">Choose a login type above to get started.</p>
+    <section id="login" class="login-panel" aria-live="polite">
+        <h2>Welcome back</h2>
+        <p class="panel-hint">Access your school account securely.</p>
         <?php if (!$school_registry_available && isset($_POST['login'])): ?>
             <div class="setup-message">Super Admin login is not initialized. Import database/migrations/023_super_admin_control_plane.sql and configure the control database.</div>
         <?php endif; ?>
         <?php if ($message !== ''): ?><div class="error"><?= school_e($message); ?></div><?php endif; ?>
         <form method="post" autocomplete="on">
-            <input type="hidden" name="portal_type" id="portal-type" value="<?= school_e((string)($_POST['portal_type'] ?? '')); ?>">
+            <label class="field-label" for="role">Role</label>
+            <select name="role" id="role" required>
+                <option value="">Select your role</option>
+                <option value="admin" <?= ($_POST['role'] ?? '') === 'admin' ? 'selected' : ''; ?>>Administrator</option>
+                <option value="teacher" <?= ($_POST['role'] ?? '') === 'teacher' ? 'selected' : ''; ?>>Teacher</option>
+                <option value="student" <?= ($_POST['role'] ?? '') === 'student' ? 'selected' : ''; ?>>Student</option>
+                <option value="parent" <?= ($_POST['role'] ?? '') === 'parent' ? 'selected' : ''; ?>>Parent</option>
+                <option value="super_admin" <?= ($_POST['role'] ?? '') === 'super_admin' ? 'selected' : ''; ?>>Super Admin</option>
+            </select>
+            <p class="help-text" id="role-help">Choose whether you are signing in as an administrator, teacher, student, parent, or Super Admin.</p>
             <?php if ($school_registry_available): ?>
                 <label class="field-label" for="school_code">School or portal</label>
                 <select name="school_code" id="school_code" required>
                     <option value="">Select your school</option>
-                    <option value="<?= school_e(ERP_SUPER_ADMIN_CODE); ?>" data-superadmin-option="1" <?= strtoupper((string)($_POST['school_code'] ?? '')) === ERP_SUPER_ADMIN_CODE ? 'selected' : ''; ?>>Super Admin Portal</option>
+                    <option value="<?= school_e(ERP_SUPER_ADMIN_CODE); ?>" data-superadmin-option="1" <?= ($_POST['role'] ?? '') !== 'super_admin' ? 'hidden disabled' : ''; ?> <?= strtoupper((string)($_POST['school_code'] ?? '')) === ERP_SUPER_ADMIN_CODE ? 'selected' : ''; ?>>Super Admin Portal</option>
                     <?php foreach ($school_options as $school_option): ?>
                         <option value="<?= school_e($school_option['school_code']); ?>" <?= strtoupper((string)($_POST['school_code'] ?? '')) === $school_option['school_code'] ? 'selected' : ''; ?>><?= school_e($school_option['school_name']); ?></option>
                     <?php endforeach; ?>
@@ -335,90 +416,60 @@ body{margin:0;min-height:100vh;color:#18243b;font-family:Inter,"Segoe UI",Arial,
             <input type="password" id="password" name="password" placeholder="Enter your password" required autocomplete="current-password">
             <button class="login-submit" type="submit" name="login" value="1">Continue to Login</button>
         </form>
-        <p class="help-text" id="login-help"></p>
-        <button class="back-to-portals" id="back-to-portals" type="button">Choose a different login portal</button>
+        <p class="help-text">If no login account was created for you, students can use their admission number and date of birth as DDMMYYYY; employees can use their mobile number and date of birth as DDMMYYYY. Otherwise, use the login ID and password provided by your school administrator.</p>
+        <button class="back-to-portals" id="back-to-home" type="button">Back to Home</button>
     </section>
 </main>
-<footer class="site-footer" id="contact"><p>For login assistance, please contact your school administrator.</p><?= school_e(school_setting('app_name', APP_NAME)); ?> · Version 0.1.0</footer>
+<footer class="site-footer<?= isset($_POST['login']) ? ' is-active' : ''; ?>" id="portal-contact"><p>For login assistance, please contact your school administrator.</p><?= school_e(school_setting('app_name', APP_NAME)); ?> · Version 0.1.0</footer>
 <script>
 (function(){
-    var cards=document.querySelectorAll('.portal-card');
-    var typeInput=document.getElementById('portal-type');
-    var title=document.getElementById('login-title');
-    var hint=document.getElementById('login-hint');
-    var help=document.getElementById('login-help');
-    var panel=document.getElementById('login');
-    var grid=document.querySelector('.portal-grid');
-    var intro=document.querySelector('.intro');
-    var schoolSelect=document.getElementById('school_code');
     var portalScreen=document.getElementById('portal-screen');
     var homeScreen=document.getElementById('home-screen');
-    var footer=document.getElementById('contact');
+    var roleSelect=document.getElementById('role');
+    var schoolSelect=document.getElementById('school_code');
     function showLogins(){
-        homeScreen.style.display='none';
+        homeScreen.classList.add('is-hidden');
         portalScreen.classList.add('is-active');
-        footer.classList.add('is-active');
-        if(!details[typeInput.value]){
-            grid.classList.remove('is-hidden');
-            intro.classList.remove('is-hidden');
-        }
+        document.getElementById('portal-contact').classList.add('is-active');
+        document.getElementById('role').focus();
     }
     function showHome(){
         portalScreen.classList.remove('is-active');
-        footer.classList.remove('is-active');
-        homeScreen.style.display='block';
-        panel.classList.remove('is-active');
-        grid.classList.remove('is-hidden');
-        intro.classList.remove('is-hidden');
-        typeInput.value='';
-        cards.forEach(function(card){card.setAttribute('aria-pressed','false');});
+        document.getElementById('portal-contact').classList.remove('is-active');
+        homeScreen.classList.remove('is-hidden');
         document.getElementById('password').value='';
     }
-    var details={
-        admin:['Admin Login','Sign in with your school administrator account.','Use the administrator username and password provided by your school.'],
-        student:['Student Login','Sign in with your student account.','If no account was created, use your admission number and date of birth as DDMMYYYY.'],
-        teacher:['Teacher Login','Sign in with your teacher account.','If no account was created, use your mobile number and date of birth as DDMMYYYY.'],
-        school:['School Login','Choose your school, then sign in with your school account.','Enter the login details provided by your school.']
-    };
-    function selectPortal(portal){
-        if(!details[portal])return;
-        typeInput.value=portal;
-        title.textContent=details[portal][0];
-        hint.textContent=details[portal][1];
-        help.textContent=details[portal][2];
-        cards.forEach(function(card){card.setAttribute('aria-pressed','false');});
-        grid.classList.add('is-hidden');
-        intro.classList.add('is-hidden');
-        panel.classList.add('is-active');
-        if(schoolSelect){
-            var superAdminOption=schoolSelect.querySelector('[data-superadmin-option]');
-            if(superAdminOption){
-                superAdminOption.hidden=portal!=='admin';
-                superAdminOption.disabled=portal!=='admin';
-                if(portal!=='admin'&&schoolSelect.value===superAdminOption.value)schoolSelect.value='';
-            }
+    function updateSchoolOptions(){
+        if(!schoolSelect)return;
+        var superAdminOption=schoolSelect.querySelector('[data-superadmin-option]');
+        if(!superAdminOption)return;
+        var isSuperAdmin=roleSelect.value==='super_admin';
+        superAdminOption.hidden=!isSuperAdmin;
+        superAdminOption.disabled=!isSuperAdmin;
+        if(isSuperAdmin){
+            schoolSelect.value=superAdminOption.value;
+        }else if(schoolSelect.value===superAdminOption.value){
+            schoolSelect.value='';
         }
-        document.getElementById('username').focus();
     }
-    cards.forEach(function(card){card.addEventListener('click',function(){selectPortal(card.getAttribute('data-portal'));});});
-    document.getElementById('back-to-portals').addEventListener('click',function(){
-        panel.classList.remove('is-active');
-        grid.classList.remove('is-hidden');
-        intro.classList.remove('is-hidden');
-        typeInput.value='';
-        cards.forEach(function(card){card.setAttribute('aria-pressed','false');});
-        document.getElementById('password').value='';
-    });
     document.getElementById('show-logins').addEventListener('click',showLogins);
-    document.getElementById('back-to-home').addEventListener('click',showHome);
+    document.getElementById('hero-get-started').addEventListener('click',showLogins);
+    document.getElementById('home-contact-get-started').addEventListener('click',showLogins);
+    document.querySelectorAll('.nav-links a[href*="#about"],.nav-links a[href*="#features"],.nav-links a[href*="#contact"]').forEach(function(link){
+        link.addEventListener('click',function(event){
+            event.preventDefault();
+            showHome();
+            var target=document.querySelector(link.hash);
+            if(target)target.scrollIntoView({behavior:'smooth',block:'start'});
+        });
+    });
     document.getElementById('home-link').addEventListener('click',function(event){
         event.preventDefault();
         showHome();
     });
-    if(details[typeInput.value]){
-        showLogins();
-        selectPortal(typeInput.value);
-    }
+    document.getElementById('back-to-home').addEventListener('click',showHome);
+    roleSelect.addEventListener('change',updateSchoolOptions);
+    updateSchoolOptions();
 })();
 </script>
 </body>
